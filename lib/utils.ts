@@ -71,6 +71,7 @@ export function todayJakarta(): string {
 
 export function addDaysToDateString(value: string, days: number): string {
   const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }

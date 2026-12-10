@@ -25,7 +25,6 @@ import {
   cn,
   formatDate,
   formatIDR,
-  formatTime,
   todayJakarta,
 } from "@/lib/utils";
 
@@ -203,7 +202,12 @@ export default async function AdminGroomingQueuePage({
 }) {
   await requireAdminAccess("services");
   const query = await searchParams;
-  const date = typeof query.date === "string" ? query.date : todayJakarta();
+  const requestedDate = typeof query.date === "string" ? query.date : "";
+  const date =
+    /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+    !Number.isNaN(new Date(`${requestedDate}T00:00:00Z`).getTime())
+      ? requestedDate
+      : todayJakarta();
   const flash = readAdminQuery(query);
   const { bookings, demo } = await getGroomingQueue(date);
   const summary = summarizeGroomingQueue(bookings);
