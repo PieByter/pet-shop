@@ -38,14 +38,20 @@ export function BackToTop() {
       tabIndex={visible ? 0 : -1}
       title="Kembali ke atas"
       className={cn(
-        "group fixed bottom-5 right-5 z-[60] inline-flex h-11 items-center gap-2 rounded-full border border-cream-soft/20 bg-ink px-4 text-cream-soft shadow-[0_16px_35px_-18px_rgba(24,35,27,0.8)] transition-all duration-300 hover:bg-moss-dark focus-visible:outline-cream-soft md:bottom-8 md:right-8 print:hidden",
+        "group fixed bottom-5 right-5 z-[60] grid h-12 w-12 place-items-center rounded-full border border-moss/20 bg-cream-soft/95 shadow-[0_14px_30px_-14px_rgba(24,35,27,0.55)] backdrop-blur transition-all duration-300 hover:border-moss/45 hover:bg-white active:scale-95 focus-visible:outline-moss md:bottom-8 md:right-8 print:hidden",
         visible
           ? "pointer-events-auto translate-y-0 opacity-100"
           : "pointer-events-none translate-y-3 opacity-0",
       )}
     >
-      <ArrowUp className="h-4 w-4 transition-transform duration-300 group-hover:-translate-y-0.5" />
-      <span className="text-[0.72rem] font-semibold">Ke atas</span>
+      <span aria-hidden="true" className="relative grid place-items-center">
+        <span className="text-[1.5rem] leading-none transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:scale-110">
+          🐱
+        </span>
+        <span className="absolute -right-2.5 -top-2.5 grid h-[1.15rem] w-[1.15rem] place-items-center rounded-full border border-cream-soft bg-gold text-ink shadow-sm">
+          <ArrowUp className="h-2.5 w-2.5" strokeWidth={2.8} />
+        </span>
+      </span>
     </button>
   );
 }
