@@ -42,6 +42,29 @@ export type CatalogFilters = {
 
 const toNumber = (value: unknown): number => Number(value ?? 0);
 
+type SupabaseErrorLike = { message?: string } | null | undefined;
+
+function isConnectionFailure(error: SupabaseErrorLike): boolean {
+  const message = (error?.message ?? "").toLowerCase();
+  return [
+    "fetch failed",
+    "failed to fetch",
+    "networkerror",
+    "econnrefused",
+    "enotfound",
+    "etimedout",
+    "socket hang up",
+    "timeout",
+  ].some((fragment) => message.includes(fragment));
+}
+
+function shouldUseDemoFallback(label: string, error: SupabaseErrorLike): boolean {
+  if (!error) return false;
+  if (isConnectionFailure(error)) return true;
+  console.error(label, error.message);
+  return false;
+}
+
 function normalizeProduct(row: Record<string, unknown>): ProductWithDetails {
   const variants = Array.isArray(row.variants)
     ? (row.variants as Record<string, unknown>[])
@@ -75,7 +98,9 @@ export async function getCategories(): Promise<{ categories: Category[]; demo: b
     .order("sort_order");
 
   if (error) {
-    console.error("getCategories", error.message);
+    if (shouldUseDemoFallback("getCategories", error)) {
+      return { categories: demoCategories, demo: true };
+    }
     return { categories: [], demo: false };
   }
 
@@ -169,7 +194,13 @@ export async function getCatalog(filters: CatalogFilters = {}): Promise<{
     .limit(200);
 
   if (error) {
-    console.error("getCatalog", error.message);
+    if (shouldUseDemoFallback("getCatalog", error)) {
+      return {
+        products: filterProducts(demoProducts, filters),
+        brands: [...new Set(demoProducts.map((product) => product.brand).filter(Boolean))] as string[],
+        demo: true,
+      };
+    }
     return { products: [], brands: [], demo: false };
   }
 
@@ -217,7 +248,20 @@ export async function getProductBySlug(slug: string): Promise<{
     .maybeSingle();
 
   if (error || !data) {
-    console.error("getProductBySlug", error?.message);
+    if (shouldUseDemoFallback("getProductBySlug", error)) {
+      const demoProduct = demoProducts.find((item) => item.slug === slug) ?? null;
+      return {
+        product: demoProduct,
+        reviews: demoReviews.filter((review) => review.product_id === demoProduct?.id),
+        related: demoProducts
+          .filter(
+            (item) =>
+              item.id !== demoProduct?.id && item.category_id === demoProduct?.category_id,
+          )
+          .slice(0, 4),
+        demo: true,
+      };
+    }
     return { product: null, reviews: [], related: [], demo: false };
   }
 
@@ -257,7 +301,9 @@ export async function getPublicServices(): Promise<{ services: Service[]; staff:
   ]);
 
   if (error) {
-    console.error("getPublicServices", error.message);
+    if (shouldUseDemoFallback("getPublicServices", error)) {
+      return { services: demoServices, staff: demoStaff, demo: true };
+    }
     return { services: [], staff: [], demo: false };
   }
 
@@ -279,7 +325,9 @@ export async function getPublicRoomTypes(): Promise<{ rooms: RoomType[]; demo: b
     .order("price_per_night");
 
   if (error) {
-    console.error("getPublicRoomTypes", error.message);
+    if (shouldUseDemoFallback("getPublicRoomTypes", error)) {
+      return { rooms: demoRoomTypes, demo: true };
+    }
     return { rooms: [], demo: false };
   }
 
@@ -315,10 +363,15 @@ export async function getAdoptablePets(filters: AdoptionFilters = {}): Promise<{
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error("getAdoptablePets", error.message);
-      return { pets: [], demo: false };
+      if (shouldUseDemoFallback("getAdoptablePets", error)) {
+        pets = demoAdoptablePets;
+        demo = true;
+      } else {
+        return { pets: [], demo: false };
+      }
+    } else {
+      pets = (data as AdoptablePet[]) ?? [];
     }
-    pets = (data as AdoptablePet[]) ?? [];
   }
 
   if (filters.species) pets = pets.filter((pet) => pet.species === filters.species);
@@ -369,7 +422,21 @@ export async function getAdoptablePetBySlug(slug: string): Promise<{
     .maybeSingle();
 
   if (error || !data) {
-    console.error("getAdoptablePetBySlug", error?.message);
+    if (shouldUseDemoFallback("getAdoptablePetBySlug", error)) {
+      const demoPet = demoAdoptablePets.find((item) => item.slug === slug) ?? null;
+      return {
+        pet: demoPet,
+        related: demoAdoptablePets
+          .filter(
+            (item) =>
+              item.id !== demoPet?.id &&
+              item.species === demoPet?.species &&
+              item.status !== "adopted",
+          )
+          .slice(0, 3),
+        demo: true,
+      };
+    }
     return { pet: null, related: [], demo: false };
   }
 
@@ -388,10 +455,16 @@ export async function getAdoptablePetBySlug(slug: string): Promise<{
 export async function getAdoptionCities(): Promise<string[]> {
   const supabase = createSupabaseAnonClient();
   if (!supabase) return [...new Set(demoAdoptablePets.map((pet) => pet.city).filter(Boolean))] as string[];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("adoptable_pets")
     .select("city")
     .in("status", ["available", "in_process"]);
+  if (error) {
+    if (shouldUseDemoFallback("getAdoptionCities", error)) {
+      return [...new Set(demoAdoptablePets.map((pet) => pet.city).filter(Boolean))] as string[];
+    }
+    return [];
+  }
   return [...new Set((data ?? []).map((row) => row.city).filter(Boolean))] as string[];
 }
 
@@ -407,7 +480,9 @@ export async function getMenuItems(): Promise<{ items: MenuItem[]; demo: boolean
     .order("name");
 
   if (error) {
-    console.error("getMenuItems", error.message);
+    if (shouldUseDemoFallback("getMenuItems", error)) {
+      return { items: demoMenuItems, demo: true };
+    }
     return { items: [], demo: false };
   }
 
@@ -426,7 +501,9 @@ export async function getUpcomingEvents(): Promise<{ events: EventItem[]; demo: 
     .order("event_date");
 
   if (error) {
-    console.error("getUpcomingEvents", error.message);
+    if (shouldUseDemoFallback("getUpcomingEvents", error)) {
+      return { events: demoEvents, demo: true };
+    }
     return { events: [], demo: false };
   }
 
@@ -451,7 +528,12 @@ export async function getCafeSlots(): Promise<{ slots: CafeSlot[]; demo: boolean
     .order("start_time");
 
   if (error) {
-    console.error("getCafeSlots", error.message);
+    if (shouldUseDemoFallback("getCafeSlots", error)) {
+      return {
+        slots: demoCafeSlots.filter((slot) => slot.date >= todayJakarta()),
+        demo: true,
+      };
+    }
     return { slots: [], demo: false };
   }
 
@@ -462,12 +544,19 @@ export async function getPublicReviews(limit = 6): Promise<Review[]> {
   const supabase = createSupabaseAnonClient();
   if (!supabase) return demoReviews.slice(0, limit);
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("reviews")
     .select("id, user_id, product_id, rating, comment, reviewer_name, created_at")
     .eq("is_published", true)
     .order("created_at", { ascending: false })
     .limit(limit);
+
+  if (error) {
+    if (shouldUseDemoFallback("getPublicReviews", error)) {
+      return demoReviews.slice(0, limit);
+    }
+    return [];
+  }
 
   return (data as Review[]) ?? [];
 }
